@@ -52,7 +52,6 @@ html, body {
 }
 .badge--notion      { background: #f0f5f2; color: #327848; border: 1px solid #b9d1c0; }
 .badge--feishu      { background: #fff2e8; color: #d46b08; border: 1px solid #ffd591; }
-.badge--wechat      { background: #eef4f0; color: #327848; border: 1px solid #aac7b3; }
 .badge--unknown     { background: #f5f5f5; color: #888;    border: 1px solid #e0e0e0; }
 .badge--unsupported { background: #f5f5f5; color: #888;    border: 1px solid #e0e0e0; }
 
@@ -136,24 +135,6 @@ html, body {
 }
 .template-select:focus { border-color: #327848; box-shadow: 0 0 0 2px rgba(50,120,72,.12); }
 .template-select.applied { border-color: #327848; background: #f0f5f2; }
-
-.btn-sync {
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid #c8dbce;
-  border-radius: 6px;
-  background: #327848;
-  color: #fff;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  flex-shrink: 0;
-  display: flex; align-items: center; gap: 4px;
-  transition: all .15s;
-  white-space: nowrap;
-}
-.btn-sync:hover { background: #255935; }
-.btn-sync:disabled { opacity: .5; cursor: not-allowed; }
 
 /* ── 操作按钮区 ──────────────────────────────────────────────── */
 .toolbar {
@@ -318,118 +299,7 @@ html, body {
   overflow: hidden;
 }
 
-/* ── 微信排版提取面板 ─────────────────────────────────────────── */
-.wechat-panel {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  background: #fff;
-  overflow: hidden;
-}
-
-.wechat-step {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  padding: 20px 16px;
-  gap: 16px;
-  overflow-y: auto;
-}
-
-/* ── Step 1: 初始 hero ──────────────────────────────────────── */
-.wechat-hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 8px;
-  padding: 24px 16px 20px;
-  background: linear-gradient(135deg, #eef4f0 0%, #f5f8f6 100%);
-  border-radius: 12px;
-  border: 1px solid #aac7b3;
-}
-.wechat-hero-icon  { font-size: 40px; line-height: 1; }
-.wechat-hero-title { font-size: 15px; font-weight: 700; color: #327848; letter-spacing: .02em; margin-top: 4px; }
-.wechat-hero-desc  { font-size: 12px; color: #327848; line-height: 1.7; }
-
-.btn--extract {
-  display: flex; align-items: center; justify-content: center; gap: 6px;
-  width: 100%;
-  padding: 12px 16px;
-  border-radius: 8px;
-  font-size: 14px; font-weight: 700;
-  cursor: pointer; border: none;
-  background: #327848; color: #fff;
-  transition: all .15s;
-  letter-spacing: .02em;
-  flex-shrink: 0;
-}
-.btn--extract:hover:not(:disabled) { background: #387c4d; }
-.btn--extract:active:not(:disabled) { transform: scale(.98); }
-.btn--extract:disabled { opacity: .5; cursor: not-allowed; }
-
-/* ── Step 2: 提取结果 ──────────────────────────────────────── */
-.results-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-shrink: 0;
-}
-.results-title {
-  font-size: 13px;
-  font-weight: 700;
-  color: #222;
-  letter-spacing: .02em;
-}
-.btn-reextract {
-  font-size: 11px;
-  color: #888;
-  background: none;
-  border: 1px solid #e0e0e0;
-  border-radius: 5px;
-  padding: 3px 9px;
-  cursor: pointer;
-  transition: all .15s;
-}
-.btn-reextract:hover { color: #333; border-color: #ccc; background: #f5f5f5; }
-
-.results-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  overflow-y: auto;
-  flex: 1;
-  min-height: 0;
-}
-
-.result-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: 7px;
-  font-size: 12px;
-  line-height: 1.4;
-}
-.result-ok      { background: #f4f7f5; border: 1px solid #c6dacc; }
-.result-missing { background: #fafafa; border: 1px solid #ebebeb; }
-
-.result-icon  { font-size: 13px; flex-shrink: 0; }
-.result-label { flex: 1; color: #222; font-weight: 500; }
-.result-label.dim { color: #aaa; font-weight: 400; }
-.result-hint  { font-size: 11px; color: #bbb; white-space: nowrap; }
-.result-count { font-size: 11px; color: #327848; white-space: nowrap; }
-
-.wechat-save-form {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  flex-shrink: 0;
-  border-top: 1px solid #f0f0f0;
-  padding-top: 12px;
-}
+/* ── 输入框（推荐服务密钥） ───────────────────────────────────── */
 .wechat-name-input {
   width: 100%;
   height: 36px;
@@ -444,40 +314,6 @@ html, body {
 }
 .wechat-name-input:focus { border-color: #327848; box-shadow: 0 0 0 2px rgba(50,120,72,.1); }
 .wechat-name-input::placeholder { color: #bbb; }
-
-/* ── 手动选择模式：已选块列表 ─────────────────────────────── */
-.mini-selected-list {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.mini-block-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  background: #f4f7f5;
-  border: 1px solid #c6dacc;
-  border-radius: 7px;
-  font-size: 12px;
-}
-.mini-block-type {
-  font-family: monospace;
-  font-weight: 700;
-  color: #327848;
-  min-width: 52px;
-}
-.mini-block-label { flex: 1; color: #555; }
-.mini-block-remove {
-  background: none; border: none; cursor: pointer;
-  color: #bbb; font-size: 12px; padding: 0 2px; line-height: 1;
-  transition: color .1s;
-}
-.mini-block-remove:hover { color: #e55; }
-
-/* 选择模式激活状态 */
-.btn--extract.btn--active { background: #b84800; }
-.btn--extract.btn--active:hover:not(:disabled) { background: #9e3d00; }
 
 /* ── 推荐阅读选择面板 ─────────────────────────────────────────── */
 .reco-panel {

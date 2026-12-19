@@ -65,7 +65,8 @@ function scriptOrder(html) {
   return [...html.matchAll(/<script\s+src="([^"]+)"\s*><\/script>/g)].map((m) => m[1]);
 }
 
-async function runPopup({ url, parsed, storage = {}, routes = {}, actions = [] }) {
+// waitFor: 'badge' 时只等页面检测完就返回，不点转换（用来看不支持的页面）
+async function runPopup({ url, parsed, storage = {}, routes = {}, actions = [], waitFor: waitMode }) {
   const html = fs.readFileSync(path.join(POPUP, 'popup.html'), 'utf8');
   const consoleLog = [];
   const virtualConsole = new VirtualConsole();
@@ -227,6 +228,7 @@ async function runPopup({ url, parsed, storage = {}, routes = {}, actions = [] }
 
   // 1. 等页面检测完、启动请求都结束
   await waitFor(settled(() => $('badge').textContent !== '检测中...'), '页面检测');
+  if (waitMode === 'badge') return result();
 
   // 2. 一键转换
   $('convertBtn').click();
@@ -264,22 +266,26 @@ async function runPopup({ url, parsed, storage = {}, routes = {}, actions = [] }
     clipTarget = null;
   }
 
-  const sel = $('templateSelect');
-  return {
-    copyHtml,
-    segmentHtml,
-    fetchLog,
-    parseCalls,
-    statusText: statusText(),
-    badgeText: $('badge').textContent,
-    templateOptions: [...sel.options].map((o) => ({ value: o.value, label: o.textContent })),
-    templateValue: sel.value,
-    copyDisabled: $('copyBtn').disabled,
-    recoVisible: !$('recoPanel').classList.contains('hidden'),
-    storage: store,
-    consoleLog,
-    window,
-  };
+  return result();
+
+  function result() {
+    const sel = $('templateSelect');
+    return {
+      copyHtml,
+      segmentHtml,
+      fetchLog,
+      parseCalls,
+      statusText: statusText(),
+      badgeText: $('badge').textContent,
+      templateOptions: [...sel.options].map((o) => ({ value: o.value, label: o.textContent })),
+      templateValue: sel.value,
+      copyDisabled: $('copyBtn').disabled,
+      recoVisible: !$('recoPanel').classList.contains('hidden'),
+      storage: store,
+      consoleLog,
+      window,
+    };
+  }
 }
 
 module.exports = { runPopup, FIXTURES, loadFixture, read, crossingOpts, crossingRecoOpts, urlFor, TAIL_HTML };

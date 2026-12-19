@@ -9,13 +9,6 @@ chrome.action.onClicked.addListener((tab) => {
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   switch (request.action) {
 
-    // 保存全部模板列表
-    case 'saveTemplates':
-      chrome.storage.local.set({ layoutTemplates: request.templates }, () => {
-        sendResponse({ success: true });
-      });
-      return true;
-
     // 保存当前激活模板名称
     case 'setActiveTemplate':
       chrome.storage.local.set({ activeTemplate: request.name }, () => {

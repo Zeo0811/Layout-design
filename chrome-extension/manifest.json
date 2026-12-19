@@ -42,35 +42,11 @@
         "content/content.js"
       ],
       "run_at": "document_idle"
-    },
-    {
-      "matches": [
-        "file://*/*",
-        "http://localhost/*",
-        "http://127.0.0.1/*",
-        "https://*.up.railway.app/*",
-        "https://*.railway.app/*",
-        "https://*.github.io/*"
-      ],
-      "js": [
-        "content/template-bridge.js"
-      ],
-      "run_at": "document_idle"
     }
   ],
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
-  },
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "assets/*"
-      ],
-      "matches": [
-        "<all_urls>"
-      ]
-    }
-  ]
+  }
 }

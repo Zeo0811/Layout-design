@@ -41,48 +41,45 @@
   // ''＝十字路口专用：本地排版，代码一行不改。其他模板（如周哈里）由 zeooo.cc 排版。
   const templateSelect = document.getElementById('templateSelect');
   let activeTemplateId = '';
-  let remoteTemplates  = [];   // 服务器给的模板，已去掉 crossing
-  let remoteSeq        = 0;    // 服务器排版请求序号，只认最新一次的结果
+  let userSelected     = false; // 本次手选优先于延迟返回的上次选择
+  let remoteSeq        = 0;     // 服务器排版请求序号，只认最新一次的结果
 
   function templateName(id) {
-    const t = remoteTemplates.find(x => x.id === id);
-    return t ? t.name : id;
-  }
-
-  // 第一项固定十字路口专用；activeId 不在列表里（老版本的模板名、拉不到列表）就回到十字路口专用
-  function renderTemplateSelector(templates, activeId) {
-    remoteTemplates = templates || [];
-    const known = activeId === '' || remoteTemplates.some(t => t.id === activeId);
-    activeTemplateId = known ? activeId : '';
-    templateSelect.innerHTML = '<option value="">十字路口专用</option>' +
-      remoteTemplates.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
-    templateSelect.value = activeTemplateId;
-    if (!known) chrome.storage.local.set({ activeTemplate: '' });
+    return Array.from(templateSelect.options).find(o => o.value === id)?.textContent || id;
   }
 
   function applyTemplate(id) {
+    userSelected = true;
     activeTemplateId = id;
     Object.assign(S, DEFAULT_S);
     delete S.__variant; delete S.__headingMode;
     chrome.runtime.sendMessage({ action: 'setActiveTemplate', name: id });
   }
 
-  // 启动：清掉旧版遗留（服务器模板缓存、提取选区），读上次选的模板，再拉模板列表。
-  // 分两步等：十字路口只等本地 storage，不会被 zeooo.cc 拖慢。
+  // 两个常用选项随 HTML 直接显示。服务器只补充新选项，不重建用户已打开的下拉框。
+  // 周哈里的样式仍然由 /api/format 实时提供。
+  const hasOption = id => Array.from(templateSelect.options).some(o => o.value === id);
+  const extraOptionsReady = Promise.resolve().then(fetchTemplates).then(list => {
+    for (const { id, name } of list) {
+      if (!hasOption(id)) templateSelect.add(new Option(name, id));
+    }
+  });
+
+  chrome.storage.local.remove(['layoutTemplates', 'wechat_selections'], () => {});
   const savedTemplateReady = (async () => {
-    await new Promise(r => chrome.storage.local.remove(['layoutTemplates', 'wechat_selections'], r));
-    activeTemplateId = await new Promise(r =>
+    const saved = await new Promise(r =>
       chrome.storage.local.get('activeTemplate', d => r(d.activeTemplate || ''))
     );
+    // 只有本机没有的模板才需要等列表。读取或请求期间手选过就不覆盖。
+    if (!userSelected && !hasOption(saved)) await extraOptionsReady;
+    if (userSelected) return;
+    activeTemplateId = hasOption(saved) ? saved : '';
+    templateSelect.value = activeTemplateId;
+    if (saved && !activeTemplateId) chrome.storage.local.set({ activeTemplate: '' });
   })();
-  const templatesReady = savedTemplateReady
-    .then(() => fetchTemplates())
-    .then(list => renderTemplateSelector(list, activeTemplateId));
 
-  // 转换时用哪个模板：十字路口直接定；其他模板要等列表回来校验过
   async function resolveActiveTemplate() {
-    await savedTemplateReady;
-    if (activeTemplateId !== '') await templatesReady;
+    if (!userSelected) await savedTemplateReady;
     return activeTemplateId;
   }
 
@@ -253,6 +250,7 @@
 
   convertBtn.addEventListener('click', async () => {
     if (!currentTab) return;
+    lastParsedData = null;            // 本轮解析失败时，不允许切模板复用旧文
     remoteSeq++;                      // 丢掉上一轮还没回来的服务器排版
     templateSelect.disabled = true;   // 转换中不换模板
     convertBtn.disabled = true;
@@ -265,12 +263,17 @@
 
     try {
       // 1. 解析文档
-      const resp = await sendMessage(currentTab.id, { action: 'parse' }, 60000);
+      const resp = await sendMessage(currentTab.id, { action: 'parse' }, currentPageType === 'feishu' ? 90000 : 60000);
       if (!resp.success) throw new Error(resp.error || '解析失败');
 
       // 2. 图片转 Base64（默认开启）
       showStatus('loading', '正在转换图片...');
       await convertImages(currentTab.id, resp.data.blocks);
+      if (resp.data.type === 'feishu') {
+        const missing = flatBlocks(resp.data.blocks).filter(b => b.type === 'image')
+          .flatMap((b, i) => /^data:image\//i.test(b.base64 || b.url) ? [] : [i + 1]);
+        if (missing.length) throw new Error('飞书第 ' + missing.join('、') + ' 张图片未读到，请重新转换。');
+      }
 
       // 选了服务器模板（如周哈里）：交给 zeooo.cc 排版，不加推荐阅读和文末板块。
       // 失败直接抛到下面的 catch：报错、清空预览、复制保持禁用，不退回十字路口。
@@ -743,6 +746,17 @@
   // ── 图片转 Base64：双重策略 ───────────────────────────────────
 
   async function convertImages(tabId, blocks) {
+    // 逐张传递，当文档图片合计超过 Chrome 消息大小上限时仍能完整读取。
+    const images = flatBlocks(blocks).filter(b => b.type === 'image');
+    for (const [i, block] of images.entries()) {
+      if (!block._feishuImage) continue;
+      const r = await sendMessage(tabId, {action:'readFeishuImage', id:block._feishuImage}).catch(() => null);
+      if (!r?.success || !/^data:image\//i.test(r.data)) {
+        throw new Error(`飞书第 ${i + 1} 张图片未读到，请重新转换。`);
+      }
+      block.base64 = r.data;
+      delete block._feishuImage;
+    }
     const urlSet = new Set();
     collectImageUrls(blocks, urlSet);
     const urls = [...urlSet];

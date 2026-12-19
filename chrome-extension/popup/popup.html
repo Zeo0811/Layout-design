@@ -5,11 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>十字路口排版专用</title>
   <link rel="stylesheet" href="popup.css" />
-  <style>
-@font-face{font-family:'可画大丰收SC';src:url('../assets/fonts/可画大丰收SC.ttf') format('truetype');font-display:swap;}
-@font-face{font-family:'HarmonyOS Sans SC';font-weight:400;src:url('../assets/fonts/HarmonyOS_Sans_SC_Regular.ttf') format('truetype');}
-@font-face{font-family:'HarmonyOS Sans SC';font-weight:700;src:url('../assets/fonts/HarmonyOS_Sans_SC_Bold.ttf') format('truetype');}
-  </style>
 </head>
 <body>
   <div class="app">
@@ -29,13 +24,12 @@
       <button id="recoSetupBtn" class="btn-reco-setup" title="配置推荐阅读服务">⚙</button>
     </header>
 
-    <!-- 排版模板选择（微信模式下隐藏） -->
+    <!-- 排版模板选择 -->
     <div id="template-row" class="template-row">
       <span class="template-label">排版模板</span>
       <select id="templateSelect" class="template-select">
-        <option value="">默认样式</option>
+        <option value="">十字路口专用</option>
       </select>
-      <button id="syncBtn" class="btn-sync" title="从服务器同步模板">↻ 同步</button>
     </div>
 
     <!-- 状态提示（Notion/飞书模式用） -->
@@ -115,52 +109,10 @@
       <div id="recoSetupMsg" class="reco-setup-msg"></div>
     </div>
 
-    <!-- ── 微信公众号排版提取模式 ── -->
-    <div id="wechat-panel" class="wechat-panel hidden">
-
-      <!-- Step 1：手动选择元素 -->
-      <div id="wechat-step1" class="wechat-step">
-        <div class="wechat-hero">
-          <div class="wechat-hero-icon">🎨</div>
-          <div class="wechat-hero-title">手动选取排版风格</div>
-          <div class="wechat-hero-desc">进入选择模式，点击文章中的元素，<br>通过下拉菜单指定其样式类型</div>
-        </div>
-        <button id="selectModeBtn" class="btn btn--extract">
-          <span class="btn-icon">🖱</span>
-          进入选择模式
-        </button>
-        <div id="mini-selected-list" class="mini-selected-list"></div>
-        <button id="toSaveBtn" class="btn btn--primary hidden">
-          <span class="btn-icon">→</span>
-          下一步：命名保存
-        </button>
-      </div>
-
-      <!-- Step 2：提取结果 + 命名保存 -->
-      <div id="wechat-step2" class="wechat-step hidden">
-        <div class="results-header">
-          <span class="results-title">提取结果</span>
-          <button id="reExtractBtn" class="btn-reextract">↺ 重新选择</button>
-        </div>
-        <div id="results-list" class="results-list"></div>
-        <div class="wechat-save-form">
-          <input id="wechat-tpl-name" class="wechat-name-input"
-                 type="text" placeholder="输入模板名称（如：新榜风格）" />
-          <button id="saveExtractBtn" class="btn btn--extract">
-            <span class="btn-icon">💾</span>
-            保存为模板
-          </button>
-        </div>
-      </div>
-
-    </div><!-- /wechat-panel -->
-
   </div>
 
   <script src="highlight.min.js"></script>
-  <script src="green-style.js"></script>
   <script src="formatter.js"></script>
-  <script src="formatter-green.js"></script>
   <script src="formatter-feishu.js"></script>
   <script src="popup.js"></script>
 </body>

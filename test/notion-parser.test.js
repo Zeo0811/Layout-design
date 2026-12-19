@@ -9,7 +9,6 @@ const text = (id, value, type = 'text') => `<div data-block-id="${id}" data-bloc
 function page(html) {
   const dom = new JSDOM(`<title>Article | Notion</title><div class="notion-page-content">${html}</div>`, { url: 'https://app.notion.com/p/team/article', runScripts: 'outside-only' });
   dom.window.eval(code + '\n' + formatter);
-  dom.window.eval(fs.readFileSync(path.join(__dirname, '../chrome-extension/popup/formatter-green.js'), 'utf8'));
   return dom;
 }
 test('mixed direct and wrapped blocks preserve order and group adjacent list items', () => {
@@ -30,7 +29,6 @@ for (const caption of [
     const image = dom.window.parseNotion().blocks[0];
     assert.equal(image.caption, 'Image & caption');
     assert.match(dom.window.renderImage(image), /<p[^>]*>Image &amp; caption<\/p>/);
-    assert.match(dom.window.GreenFmt.renderGreenBlock(image, [], 0), /<p[^>]*>Image &amp; caption<\/p>/);
     dom.window.close();
   });
 }

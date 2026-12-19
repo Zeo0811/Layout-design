@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "十字路口排版专用",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "将Notion/飞书文档自动排版转换为微信公众号格式，支持图片Base64、表格、一键复制",
   "background": {
     "service_worker": "background.js"
@@ -42,35 +42,11 @@
         "content/content.js"
       ],
       "run_at": "document_idle"
-    },
-    {
-      "matches": [
-        "file://*/*",
-        "http://localhost/*",
-        "http://127.0.0.1/*",
-        "https://*.up.railway.app/*",
-        "https://*.railway.app/*",
-        "https://*.github.io/*"
-      ],
-      "js": [
-        "content/template-bridge.js"
-      ],
-      "run_at": "document_idle"
     }
   ],
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
-  },
-  "web_accessible_resources": [
-    {
-      "resources": [
-        "assets/*"
-      ],
-      "matches": [
-        "<all_urls>"
-      ]
-    }
-  ]
+  }
 }

@@ -66,7 +66,7 @@ function scriptOrder(html) {
 }
 
 // waitFor: 'badge' 时只等页面检测完就返回，不点转换（用来看不支持的页面）
-async function runPopup({ url, parsed, storage = {}, routes = {}, actions = [], waitFor: waitMode }) {
+async function runPopup({ url, parsed, storage = {}, routes = {}, actions = [], waitFor: waitMode, skipListWait = false, feishuImages = {} }) {
   const html = fs.readFileSync(path.join(POPUP, 'popup.html'), 'utf8');
   const consoleLog = [];
   const virtualConsole = new VirtualConsole();
@@ -137,7 +137,9 @@ async function runPopup({ url, parsed, storage = {}, routes = {}, actions = [], 
         let resp;
         if (msg && msg.action === 'ping') resp = { ok: true, pageType };
         else if (msg && msg.action === 'parse') { parseCalls++; resp = { success: true, data: clone(parsed) }; }
-        else resp = { success: true };
+        else if (msg && msg.action === 'readFeishuImage') {
+          resp = { success: !!feishuImages[msg.id], data: feishuImages[msg.id] };
+        } else resp = { success: true };
         return withCb(resp, cb);
       },
     },
@@ -227,7 +229,7 @@ async function runPopup({ url, parsed, storage = {}, routes = {}, actions = [], 
   const settled = (cond) => () => pending === 0 && cond();
 
   // 1. 等页面检测完、启动请求都结束
-  await waitFor(settled(() => $('badge').textContent !== '检测中...'), '页面检测');
+  await waitFor(() => (skipListWait || pending === 0) && $('badge').textContent !== '检测中...', '页面检测');
   if (waitMode === 'badge') return result();
 
   // 2. 一键转换

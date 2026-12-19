@@ -1,9 +1,27 @@
 // Content Script 主入口
 // 注入到 Notion / 飞书 页面，监听来自 popup 的消息
-// 图片 Base64 转换已移至 popup.js（通过 executeScript MAIN world 完成，绕过 CORS）
+// 飞书先在当前屏暂存图片，侧边栏再逐张读取，避免整篇图文超出 Chrome 单条消息大小。
 
 (function () {
   'use strict';
+
+  const feishuImages = new Map();
+
+  async function captureFeishuImage(block) {
+    const url = new URL(block.url, location.href);
+    // 只为飞书内的图片使用文档已有的访客会话，其他站点仍由背景脚本处理。
+    if (url.protocol !== 'blob:' && url.protocol !== 'data:' &&
+        !(url.protocol === 'https:' && /(^|\.)(feishu\.cn|larksuite\.com)$/i.test(url.hostname))) return block;
+    const res = await fetch(url.href, { credentials: 'include', signal: AbortSignal.timeout(5000) });
+    if (!res.ok) throw new Error('飞书图片读取失败');
+    const blob = await res.blob();
+    if (!blob.size || !blob.type.startsWith('image/')) throw new Error('图片内容无效');
+    const id = crypto.randomUUID();
+    feishuImages.set(id, blob);
+    // 面板中途关闭时也能回收未取回的图片。
+    setTimeout(() => feishuImages.delete(id), 180000);
+    return { type: 'image', caption: block.caption, _feishuImage: id };
+  }
 
   function detectPageType() {
     const url = window.location.href;
@@ -20,6 +38,17 @@
       return true;
     }
 
+    if (request.action === 'readFeishuImage') {
+      const blob = feishuImages.get(request.id);
+      if (!blob) { sendResponse({success:false}); return true; }
+      feishuImages.delete(request.id);
+      const reader = new FileReader();
+      reader.onload = () => sendResponse({success:true, data:reader.result});
+      reader.onerror = () => sendResponse({success:false});
+      reader.readAsDataURL(blob);
+      return true;
+    }
+
     if (request.action === 'parse') {
       const pageType = detectPageType();
       const run = async () => {
@@ -27,7 +56,7 @@
           return collectNotionPage();
         } else if (pageType === 'feishu') {
           const title = getFeishuTitle();
-          const { blocks, links } = await scrollAndCollect();
+          const { blocks, links } = await scrollAndCollect(captureFeishuImage);
           if (!blocks.length) throw new Error('无法找到飞书文档内容，请确保页面已完全加载后重试');
           return { type: 'feishu', title, blocks, links };
         } else {

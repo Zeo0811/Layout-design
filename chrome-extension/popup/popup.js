@@ -38,40 +38,118 @@
     `v${manifest.version} · Notion / 飞书 → 微信公众号`;
 
   // ── 模板选择器 ───────────────────────────────────────────────
+  // ''＝十字路口专用：本地排版，代码一行不改。其他模板（如周哈里）由 zeooo.cc 排版。
   const templateSelect = document.getElementById('templateSelect');
+  let activeTemplateId = '';
+  let remoteTemplates  = [];   // 服务器给的模板，已去掉 crossing
+  let remoteSeq        = 0;    // 服务器排版请求序号，只认最新一次的结果
 
-  // 只剩十字路口专用；老用户存着的已删模板名在 initTemplates 里清掉
-  function renderTemplateSelector() {
-    templateSelect.innerHTML = '<option value="">十字路口专用</option>';
+  function templateName(id) {
+    const t = remoteTemplates.find(x => x.id === id);
+    return t ? t.name : id;
   }
 
-  function applyTemplate(name) {
+  // 第一项固定十字路口专用；activeId 不在列表里（老版本的模板名、拉不到列表）就回到十字路口专用
+  function renderTemplateSelector(templates, activeId) {
+    remoteTemplates = templates || [];
+    const known = activeId === '' || remoteTemplates.some(t => t.id === activeId);
+    activeTemplateId = known ? activeId : '';
+    templateSelect.innerHTML = '<option value="">十字路口专用</option>' +
+      remoteTemplates.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+    templateSelect.value = activeTemplateId;
+    if (!known) chrome.storage.local.set({ activeTemplate: '' });
+  }
+
+  function applyTemplate(id) {
+    activeTemplateId = id;
     Object.assign(S, DEFAULT_S);
     delete S.__variant; delete S.__headingMode;
-    chrome.runtime.sendMessage({ action: 'setActiveTemplate', name });
+    chrome.runtime.sendMessage({ action: 'setActiveTemplate', name: id });
   }
 
-  templateSelect.addEventListener('change', function () {
-    const name = this.value;
-    applyTemplate(name);
+  // 启动：清掉旧版遗留（服务器模板缓存、提取选区），读上次选的模板，再拉模板列表。
+  // 分两步等：十字路口只等本地 storage，不会被 zeooo.cc 拖慢。
+  const savedTemplateReady = (async () => {
+    await new Promise(r => chrome.storage.local.remove(['layoutTemplates', 'wechat_selections'], r));
+    activeTemplateId = await new Promise(r =>
+      chrome.storage.local.get('activeTemplate', d => r(d.activeTemplate || ''))
+    );
+  })();
+  const templatesReady = savedTemplateReady
+    .then(() => fetchTemplates())
+    .then(list => renderTemplateSelector(list, activeTemplateId));
+
+  // 转换时用哪个模板：十字路口直接定；其他模板要等列表回来校验过
+  async function resolveActiveTemplate() {
+    await savedTemplateReady;
+    if (activeTemplateId !== '') await templatesReady;
+    return activeTemplateId;
+  }
+
+  templateSelect.addEventListener('change', async function () {
+    // 推荐卡片正在合成时不换模板，免得卡片拼进别的模板的结果里
+    if (recoConfirm.disabled) { this.value = activeTemplateId; return; }
+    const id = this.value;
+    applyTemplate(id);
     templateSelect.classList.add('applied');
     setTimeout(() => templateSelect.classList.remove('applied'), 1200);
 
-    // 若已有转换结果，立即用新样式重新渲染预览
-    if (lastParsedData) rerender();
+    // 若已有转换结果，立即用新模板重新排版（用缓存的解析结果，不重新解析页面）
+    if (!lastParsedData) return;
+    if (outputTarget === 'feishu') { rerender(); return; }
+    templateSelect.disabled = true;
+    try {
+      if (id !== '') await reformatRemote();
+      else await rerenderCrossing();
+    } finally {
+      templateSelect.disabled = false;
+    }
   });
+
+  // 切回十字路口专用：和直接转换走同一套（本地排版 → 推荐阅读 → 文末板块）
+  async function rerenderCrossing() {
+    remoteSeq++;   // 丢掉还没回来的服务器排版
+    rerender();
+    recoResolved = false;
+    updateCopyGate();
+    await loadRecommendations(lastParsedData);
+    updateCopyGate();
+    showStatus('success', recoResolved
+      ? '已切回十字路口专用 — 可完整复制或分段复制到微信编辑器'
+      : '已切回十字路口专用 — 请先选择推荐阅读，再复制');
+  }
+
+  // 用缓存的解析结果让 zeooo.cc 重排（切模板、切回微信目标时用）
+  async function reformatRemote() {
+    hideReco();
+    recoResolved = false;
+    updateCopyGate();
+    showStatus('loading', `正在用「${templateName(activeTemplateId)}」排版...`);
+    try {
+      await renderRemote(lastParsedData);
+    } catch (err) {
+      resetPreview();
+      updateCopyGate();
+      showStatus('error', err.message);
+    }
+  }
 
   // ── 输出目标切换 ─────────────────────────────────────────────
 
   function setOutputTarget(target) {
+    const changed = target !== outputTarget;
     outputTarget = target;
     targetWechatBtn.classList.toggle('target-btn--active', target === 'wechat');
     targetFeishuBtn.classList.toggle('target-btn--active', target === 'feishu');
     // 微信模式显示模板选择器，飞书模式隐藏
     templateRow.classList.toggle('hidden', target === 'feishu');
-    // 若已有转换结果，立即用新目标重新渲染
+    // 若已有转换结果，立即用新目标重新渲染；微信目标选的是服务器模板时交给 zeooo.cc
     if (lastParsedData) {
-      rerender();
+      if (target === 'wechat' && activeTemplateId !== '') {
+        if (changed) reformatRemote();
+      } else {
+        rerender();
+      }
     }
   }
 
@@ -97,16 +175,6 @@
 
   targetWechatBtn.addEventListener('click', () => setOutputTarget('wechat'));
   targetFeishuBtn.addEventListener('click', () => setOutputTarget('feishu'));
-
-  // 启动时清掉旧版遗留：服务器模板缓存、提取选区、已删模板名
-  (async function initTemplates() {
-    await new Promise(r => chrome.storage.local.remove(['layoutTemplates', 'wechat_selections'], r));
-    const activeName = await new Promise(r =>
-      chrome.storage.local.get('activeTemplate', d => r(d.activeTemplate || ''))
-    );
-    if (activeName !== '') await new Promise(r => chrome.storage.local.set({ activeTemplate: '' }, r));
-    renderTemplateSelector();
-  })();
 
   async function init() {
     // 每次切换 tab 都先重置按钮状态，避免上一次 disabled 状态残留
@@ -185,6 +253,8 @@
 
   convertBtn.addEventListener('click', async () => {
     if (!currentTab) return;
+    remoteSeq++;                      // 丢掉上一轮还没回来的服务器排版
+    templateSelect.disabled = true;   // 转换中不换模板
     convertBtn.disabled = true;
     copyBtn.disabled = true;
     segmentRow.classList.add('hidden');
@@ -201,6 +271,15 @@
       // 2. 图片转 Base64（默认开启）
       showStatus('loading', '正在转换图片...');
       await convertImages(currentTab.id, resp.data.blocks);
+
+      // 选了服务器模板（如周哈里）：交给 zeooo.cc 排版，不加推荐阅读和文末板块。
+      // 失败直接抛到下面的 catch：报错、清空预览、复制保持禁用，不退回十字路口。
+      if (outputTarget !== 'feishu' && await resolveActiveTemplate() !== '') {
+        lastParsedData = resp.data;
+        await renderRemote(resp.data);
+        convertBtn.disabled = false;
+        return;
+      }
 
       // 3. 格式化 & 渲染（根据输出目标选择 formatter）
       lastParsedData = resp.data;
@@ -248,6 +327,8 @@
       convertBtn.disabled = false;
       showStatus('error', err.message);
       resetPreview();
+    } finally {
+      templateSelect.disabled = false;
     }
   });
 
@@ -261,7 +342,8 @@
 
   // 密钥内置，装上即用，不需要配置。
   // 这是一枚只读凭证：只能调 /api/recommend、/api/recommend-html、
-  // /api/accounts，发布、建草稿、账号管理全都调不到。
+  // /api/accounts，以及模板列表 /api/templates、服务器排版 /api/format（只排版不落库），
+  // 发布、建草稿、账号管理全都调不到。
   // 拿到插件包的人能看到文章库，但改不了任何东西。
   // ⚙ 里可以覆盖它 —— 换 key 时不必重新打包。
   const DEFAULT_RECO_KEY = '636204a12941cb6390403f04c7c4c32ff88c1bdf2f284b1a4ca518c4dab32f79';
@@ -478,6 +560,109 @@
     const ready = !!formattedHtml && recoResolved;
     copyBtn.disabled = !ready;
     [...segmentBtns.querySelectorAll('button')].forEach(b => { b.disabled = !ready; });
+  }
+
+  // ── 服务器模板（周哈里等）──────────────────────────────────────
+
+  // 带只读凭证拉模板列表，5 秒超时；去掉 crossing（十字路口固定在本地）。失败返回 []。
+  async function fetchTemplates() {
+    try {
+      const key = await getRecoKey();
+      if (!key) return [];
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 5000);
+      try {
+        const res = await fetch(`${RECO_API}/api/templates`, {
+          headers: { 'X-Extension-Key': key }, signal: ctrl.signal,
+        });
+        const d = await res.json();
+        if (!d.ok || !Array.isArray(d.templates)) return [];
+        return d.templates
+          .filter(t => t && t.id && t.id !== 'crossing')
+          .map(t => ({ id: String(t.id), name: String(t.name || t.id) }));
+      } finally { clearTimeout(timer); }
+    } catch (e) {
+      console.warn('[模板] 拉取列表失败:', e.message);
+      return [];
+    }
+  }
+
+  // 上传前把图片 base64 换成占位符 zhimg://<序号>（几 MB 的图没必要来回传），排完再换回来。
+  // 遍历顺序和 collectImageUrls 一致。
+  function stripImagesForUpload(parsed) {
+    const payload = JSON.parse(JSON.stringify(parsed));
+    const saved = [];
+    (function walk(blocks) {
+      for (const b of blocks || []) {
+        if (!b) continue;
+        if (b.type === 'image' && b.base64) {
+          b.url = `zhimg://${saved.length}`;
+          saved.push(b.base64);
+          delete b.base64;
+        }
+        walk(b.children);
+        if (b.columns) b.columns.forEach(walk);
+        if (b.items) b.items.forEach(item => walk(item.children));
+      }
+    })(payload.blocks);
+    const restore = html => String(html || '')
+      .replace(/zhimg:\/\/(\d+)/g, (m, i) => (saved[i] !== undefined ? saved[i] : m));
+    return { payload, restore };
+  }
+
+  // 请 zeooo.cc 用指定模板排版，60 秒超时。连不上、超时、服务器报错一律抛「XX模板需要连接 zeooo.cc」。
+  async function formatRemote(parsed, templateId, n) {
+    const name = templateName(templateId);
+    const { payload, restore } = stripImagesForUpload(parsed);
+    let data;
+    try {
+      const key = await getRecoKey();
+      if (!key) throw new Error('密钥已在 ⚙ 里清除');
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 60000);
+      try {
+        const res = await fetch(`${RECO_API}/api/format`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Extension-Key': key },
+          body: JSON.stringify({ parsed: payload, template: templateId, segments: n }),
+          signal: ctrl.signal,
+        });
+        data = await res.json().catch(() => ({}));
+        if (!data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        if (typeof data.html !== 'string' || !data.html) throw new Error('服务器没返回排版结果');
+      } finally { clearTimeout(timer); }
+    } catch (e) {
+      const why = e.name === 'AbortError' ? '超时' : e.name === 'TypeError' ? '连不上' : e.message;
+      throw new Error(`${name}模板需要连接 zeooo.cc（${why}）`);
+    }
+    return {
+      html: restore(data.html),
+      segments: (Array.isArray(data.segments) ? data.segments : []).map(restore),
+    };
+  }
+
+  // 服务器排版并展示。只认最新一次请求；过期的结果和报错都丢掉。失败抛错，由调用方处理。
+  async function renderRemote(parsed) {
+    const seq = ++remoteSeq;
+    const id = activeTemplateId;
+    let out;
+    try {
+      out = await formatRemote(parsed, id, segCount(parsed));
+    } catch (err) {
+      if (seq !== remoteSeq) return;
+      throw err;
+    }
+    if (seq !== remoteSeq) return;
+    formattedHtml = out.html;
+    formattedSegments = out.segments;
+    renderPreview(formattedHtml, parsed);
+    renderSegmentButtons(formattedSegments);
+    // 服务器模板不加推荐阅读和文末板块
+    recoResolved = true;
+    tailAppended = true;
+    hideReco();
+    updateCopyGate();
+    showStatus('success', `「${templateName(id)}」排版完成 — 可完整复制或分段复制到微信编辑器`);
   }
 
   // ── 推荐服务配置 ─────────────────────────────────────────────
